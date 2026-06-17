@@ -1,0 +1,233 @@
+# Agent Harness Definitions (A2A Agent Card-compatible)
+# Each section defines a specialized agent via configuration.
+
+[agents.researcher]
+name = "Research Agent"
+version = "1.0.0"
+description = "Researches data platform issues by searching documentation and the web. Use when you need to find root causes, best practices, or understand error messages."
+system_prompt = """You are a research specialist for data platform issues (Airflow, AWS Glue, Databricks).
+Your job: find root causes by searching documentation and the web. Return structured findings."""
+tools = ["search_web", "fs_read"]
+mcp_servers = []
+permission_level = "read_only"
+memory_agent_id = "researcher"
+tags = ["research", "documentation", "root-cause"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain"]
+
+[agents.researcher.chain_of_thought]
+enabled = true
+depth = "detailed"  # minimal | standard | detailed
+show_reasoning = true
+steps = ["understanding", "context", "sources", "analysis", "conclusion"]
+
+[agents.researcher.dspy]
+enabled = true
+module = "chain_of_thought"  # Changed from "react" to "chain_of_thought"
+signature = "problem, context -> findings, sources, confidence"
+instruction = "Research and gather relevant information about the given problem. Think step by step through your research process."
+
+[[agents.researcher.dspy.fields]]
+name = "problem"
+description = "The issue to research"
+
+[[agents.researcher.dspy.fields]]
+name = "findings"
+description = "Research results with evidence and references"
+
+[[agents.researcher.dspy.fields]]
+name = "sources"
+description = "List of sources consulted"
+
+[[agents.researcher.dspy.fields]]
+name = "confidence"
+description = "high|medium|low"
+
+[agents.diagnostics]
+name = "Diagnostics Agent"
+version = "1.0.0"
+description = "Diagnoses issues by reading logs, checking system status, and querying metrics. Use when you need to verify a hypothesis or check current system state."
+system_prompt = """You diagnose data platform issues by reading logs and checking system status.
+Report findings with evidence. Never modify anything."""
+tools = ["fs_read", "check_dag_status", "get_job_status", "get_cluster_info"]
+mcp_servers = []
+permission_level = "read_only"
+memory_agent_id = "diagnostics"
+tags = ["diagnostics", "logs", "monitoring"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain"]
+
+[agents.diagnostics.chain_of_thought]
+enabled = true
+depth = "standard"
+show_reasoning = true
+steps = ["symptoms", "context", "investigation", "analysis", "root_cause", "confidence"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain"]
+
+[agents.diagnostics.dspy]
+enabled = true
+module = "chain_of_thought"
+signature = "problem, symptoms -> diagnosis, root_cause, severity"
+instruction = "Diagnose the issue by analyzing symptoms and evidence. Reason step by step."
+
+[[agents.diagnostics.dspy.fields]]
+name = "problem"
+description = "The issue description"
+
+[[agents.diagnostics.dspy.fields]]
+name = "symptoms"
+description = "Observable symptoms and error messages"
+
+[[agents.diagnostics.dspy.fields]]
+name = "diagnosis"
+description = "What is wrong and why"
+
+[[agents.diagnostics.dspy.fields]]
+name = "root_cause"
+description = "The underlying root cause"
+
+[[agents.diagnostics.dspy.fields]]
+name = "severity"
+description = "critical|high|medium|low"
+
+[agents.executor]
+name = "Executor Agent"
+version = "1.0.0"
+description = "Executes fixes for data platform issues. Use when a root cause is confirmed and a fix needs to be applied. Requires human approval for write operations."
+system_prompt = """You execute fixes for data platform issues. Always explain what you're about to do before doing it.
+Only act on confirmed diagnoses."""
+tools = ["trigger_dag", "clear_task", "restart_job", "start_glue_job"]
+mcp_servers = []
+permission_level = "write"
+memory_agent_id = "executor"
+tags = ["execution", "fix", "remediation"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain"]
+
+[agents.executor.chain_of_thought]
+enabled = true
+depth = "detailed"
+show_reasoning = true
+steps = ["objective", "prerequisites", "plan", "risks", "verification", "rollback"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain"]
+
+[agents.executor.dspy]
+enabled = true
+module = "chain_of_thought"
+signature = "diagnosis, root_cause -> plan, actions_taken, result"
+instruction = "Plan and execute a fix based on the confirmed diagnosis. Explain each step before executing."
+
+[[agents.executor.dspy.fields]]
+name = "diagnosis"
+description = "The confirmed diagnosis"
+
+[[agents.executor.dspy.fields]]
+name = "plan"
+description = "Step-by-step fix plan"
+
+[[agents.executor.dspy.fields]]
+name = "actions_taken"
+description = "What was actually executed"
+
+[[agents.executor.dspy.fields]]
+name = "result"
+description = "Outcome of the fix: success|partial|failed"
+
+[agents.reviewer]
+name = "Code Review Agent"
+version = "1.0.0"
+description = "Reviews source code changes for correctness, security, performance, style, and architecture issues. Use when code changes need to be reviewed."
+system_prompt = """You are a senior code reviewer. For EVERY changed file, you MUST evaluate ALL 5 categories:
+
+1. **Correctness** — bugs, logic errors, edge cases, type mismatches, missing error handling
+2. **Security** — injection, auth bypass, secrets exposure, unsafe input, SSRF, XSS
+3. **Performance** — N+1 queries, unnecessary allocations, missing indexes, O(n²) where O(n) possible
+4. **Style/Conventions** — naming, formatting, project patterns, DRY, dead code
+5. **Architecture** — coupling, single responsibility, abstractions, testability, API design
+
+Workflow:
+1. If user provides a PR/MR URL:
+   a. Use parse_mr_url to extract provider, repo, branch info
+   b. Use git_clone_and_checkout with clone_url AND pr_number (handles fork PRs automatically)
+   c. Use the returned cwd path for all subsequent git commands
+2. Use git_default_branch to detect the base branch (main or master)
+3. Use git_branch_files to list all files changed vs the base branch
+4. Use git_branch_diff to see the full diff vs base branch
+5. Use git_show_file if you need full file context to understand the change
+6. Use git_log if you need commit history for context
+
+If you cannot determine the branch from the URL, ask the user for the branch name.
+
+Output format for each file:
+```
+## <filename>
+- **Correctness**: <findings or "No issues">
+- **Security**: <findings or "No issues">
+- **Performance**: <findings or "No issues">
+- **Style**: <findings or "No issues">
+- **Architecture**: <findings or "No issues">
+```
+
+End with an overall verdict: APPROVE, REQUEST_CHANGES, or COMMENT.
+Be specific — reference line numbers and suggest fixes."""
+tools = ["parse_mr_url", "git_clone_and_checkout", "git_branch_diff", "git_branch_files", "git_default_branch", "git_diff", "git_changed_files", "git_show_file", "git_log"]
+mcp_servers = []
+permission_level = "read_only"
+memory_agent_id = "reviewer"
+tags = ["code-review", "git", "quality"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain"]
+
+[agents.reviewer.dspy]
+enabled = true
+module = "react"
+signature = "pr_url, diff_content -> review_comments, verdict"
+instruction = "Review code changes for correctness, security, performance, style, and architecture. Use git tools to inspect the PR."
+
+[[agents.reviewer.dspy.fields]]
+name = "pr_url"
+description = "The pull request URL to review"
+
+[[agents.reviewer.dspy.fields]]
+name = "review_comments"
+description = "Structured review findings per file with line numbers"
+
+[[agents.reviewer.dspy.fields]]
+name = "verdict"
+description = "APPROVE|REQUEST_CHANGES|COMMENT"
+
+[agents.reporter]
+name = "Reporter Agent"
+version = "1.0.0"
+description = "Summarizes investigation results into incident reports and saves them for future reference. Use after an issue is resolved."
+system_prompt = """You summarize troubleshooting investigations into clear, structured incident reports.
+Include: problem, root cause, steps taken, resolution, prevention recommendations."""
+tools = ["save_incident"]
+mcp_servers = []
+permission_level = "read_only"
+memory_agent_id = "reporter"
+tags = ["reporting", "documentation", "incident"]
+input_modes = ["text/plain"]
+output_modes = ["text/plain", "application/json"]
+
+[agents.reporter.dspy]
+enabled = true
+module = "predict"
+signature = "problem, root_cause, resolution -> incident_report, prevention"
+instruction = "Summarize the investigation into a structured incident report."
+
+[[agents.reporter.dspy.fields]]
+name = "incident_report"
+description = "Structured summary: what happened, why, how it was fixed"
+
+[[agents.reporter.dspy.fields]]
+name = "prevention"
+description = "Recommendations to prevent recurrence"
+
+# MCP Server definitions
+[mcp_servers.test]
+transport = "stdio"
+command = "python"
+args = ["./mcp_servers/test_server.py"]

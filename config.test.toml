@@ -1,0 +1,25 @@
+# Test configuration
+# API keys come from .env (OPENAI_API_KEY, etc.)
+
+[llm]
+provider = "openai"
+model = "gpt-4o-mini"
+
+[llm.options]
+#base_url = "http://localhost:8787/v1"
+
+[logging]
+level = "info"
+format = "console"
+
+[memory]
+knowledge_dir = "knowledge"
+db_path = ".data/mem0-test"
+
+[skills]
+path = "skills"
+
+[app]
+agents_config = "agents.toml"
+
+[components]

@@ -1,0 +1,40 @@
+# Application configuration
+# Priority: CLI args > config.toml > env vars (AGENT_ prefix) > defaults
+
+[llm]
+provider = "openai"
+model = "gpt-5.4"
+
+[llm.options]
+# base_url = "http://localhost:8787/v1"
+# Any extra kwargs passed to LLM constructor: temperature, max_tokens, timeout, etc.
+
+[logging]
+level = "info"
+format = "console"  # "json" for production, "console" for development
+
+[memory]
+knowledge_dir = "knowledge"
+db_path = ".data/mem0"
+
+[skills]
+path = "skills"
+
+[app]
+agents_config = "agents.toml"
+name = "AI AGENT"
+description = "Multi-purpose AI agent system"
+
+[app.dspy]
+enabled = true
+module = "chain_of_thought"
+signature = "user_request, available_agents -> selected_agent, reasoning"
+instruction = "Route the user request to the most appropriate specialist agent. Think about which agent's expertise best matches."
+
+# Component implementation selection
+[components]
+llm = "openai"              # openai | anthropic | ollama | bedrock
+memory = "mem0"             # mem0 | none
+checkpointer = "sqlite"    # sqlite | memory | postgres
+search = "duckduckgo"      # duckduckgo | tavily | google
+logging = "structlog"       # structlog | json_file

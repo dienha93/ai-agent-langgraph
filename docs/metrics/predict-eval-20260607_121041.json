@@ -1,0 +1,10 @@
+{
+  "score": "score",
+  "num_examples": 3,
+  "metric": "exact_match",
+  "module": "predict",
+  "signature": "question -> answer",
+  "dataset": "data/test_examples.jsonl",
+  "timestamp": "2026-06-07T12:10:41.239787",
+  "per_example": "results"
+}
